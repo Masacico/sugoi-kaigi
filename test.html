@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Test Page</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    button { padding: 10px 20px; margin: 10px 0; cursor: pointer; }
+    #result { margin-top: 20px; padding: 10px; background: #f0f0f0; border-radius: 5px; }
+    .success { background: #d4edda; color: #155724; }
+    .error { background: #f8d7da; color: #721c24; }
+  </style>
+</head>
+<body>
+  <h1>すごい会議 - テストページ</h1>
+
+  <h2>1. 接続テスト</h2>
+  <button onclick="testConnection()">サーバー接続テスト</button>
+  <div id="resultConnection"></div>
+
+  <h2>2. スプレッドシートID確認</h2>
+  <button onclick="checkSpreadsheetId()">SPREADSHEET_ID 確認</button>
+  <div id="resultSpreadsheetId"></div>
+
+  <h2>2.5. 全会議リスト表示</h2>
+  <button onclick="listAllMeetings()">全会議を表示</button>
+  <div id="resultAllMeetings"></div>
+
+  <h2>3. 会議情報取得テスト</h2>
+  <input type="text" id="testMeetingId" placeholder="会議ID (8桁)" style="padding: 8px;">
+  <button onclick="testSimpleGetMeetingInfo()">シンプルテスト</button>
+  <button onclick="testMeetingInfoAlternative()">代替関数テスト</button>
+  <button onclick="testGetMeetingInfo()">会議情報取得 (通常)</button>
+  <button onclick="testGetMeetingInfoDebug()">会議情報取得 (デバッグ)</button>
+  <div id="resultMeetingInfo"></div>
+
+  <h2>4. 参加テスト</h2>
+  <input type="text" id="testJoinMeetingId" placeholder="会議ID" style="padding: 8px;">
+  <input type="text" id="testParticipantName" placeholder="参加者名" style="padding: 8px;">
+  <button onclick="testJoinMeeting()">参加テスト</button>
+  <div id="resultJoin"></div>
+
+  <script>
+    function testConnection() {
+      const resultDiv = document.getElementById('resultConnection');
+      resultDiv.textContent = '接続中...';
+      resultDiv.className = '';
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          resultDiv.className = 'success';
+          resultDiv.textContent = '✓ 成功: ' + JSON.stringify(result, null, 2);
+        })
+        .withFailureHandler(function(error) {
+          resultDiv.className = 'error';
+          resultDiv.textContent = '✗ エラー: ' + error.message;
+        })
+        .testConnection();
+    }
+
+    function checkSpreadsheetId() {
+      const resultDiv = document.getElementById('resultSpreadsheetId');
+      resultDiv.textContent = '確認中...';
+      resultDiv.className = '';
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          resultDiv.className = result.spreadsheetId ? 'success' : 'error';
+          resultDiv.textContent = JSON.stringify(result, null, 2);
+        })
+        .withFailureHandler(function(error) {
+          resultDiv.className = 'error';
+          resultDiv.textContent = '✗ エラー: ' + error.message;
+        })
+        .getCurrentSpreadsheetId();
+    }
+
+    function listAllMeetings() {
+      const resultDiv = document.getElementById('resultAllMeetings');
+      resultDiv.textContent = '取得中...';
+      resultDiv.className = '';
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (!result) {
+            resultDiv.className = 'error';
+            resultDiv.textContent = '✗ エラー: サーバーから null が返されました';
+            return;
+          }
+          resultDiv.className = result.success ? 'success' : 'error';
+          resultDiv.textContent = JSON.stringify(result, null, 2);
+        })
+        .withFailureHandler(function(error) {
+          resultDiv.className = 'error';
+          resultDiv.textContent = '✗ エラー: ' + error.message;
+        })
+        .debugListAllMeetings();
+    }
+
+    function testSimpleGetMeetingInfo() {
+      const meetingId = document.getElementById('testMeetingId').value.trim();
+      const resultDiv = document.getElementById('resultMeetingInfo');
+
+      if (!meetingId) {
+        alert('会議IDを入力してください');
+        return;
+      }
+
+      resultDiv.textContent = '取得中... (シンプルテスト)';
+      resultDiv.className = '';
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (!result) {
+            resultDiv.className = 'error';
+            resultDiv.textContent = '✗ エラー: null が返されました';
+            return;
+          }
+          resultDiv.className = 'success';
+          resultDiv.textContent = 'シンプルテスト成功:\n' + JSON.stringify(result, null, 2);
+        })
+        .withFailureHandler(function(error) {
+          resultDiv.className = 'error';
+          resultDiv.textContent = '✗ エラー: ' + error.message;
+        })
+        .simpleGetMeetingInfo(meetingId);
+    }
+
+    function testMeetingInfoAlternative() {
+      const meetingId = document.getElementById('testMeetingId').value.trim();
+      const resultDiv = document.getElementById('resultMeetingInfo');
+
+      if (!meetingId) {
+        alert('会議IDを入力してください');
+        return;
+      }
+
+      resultDiv.textContent = '取得中... (代替関数)';
+      resultDiv.className = '';
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (!result) {
+            resultDiv.className = 'error';
+            resultDiv.textContent = '✗ エラー: null が返されました (代替関数でも)';
+            return;
+          }
+          resultDiv.className = result.success ? 'success' : 'error';
+          resultDiv.textContent = '代替関数結果:\n' + JSON.stringify(result, null, 2);
+        })
+        .withFailureHandler(function(error) {
+          resultDiv.className = 'error';
+          resultDiv.textContent = '✗ エラー (代替関数): ' + error.message;
+        })
+        .testMeetingInfoAlternative(meetingId);
+    }
+
+    function testGetMeetingInfo() {
+      const meetingId = document.getElementById('testMeetingId').value.trim();
+      const resultDiv = document.getElementById('resultMeetingInfo');
+
+      if (!meetingId) {
+        alert('会議IDを入力してください');
+        return;
+      }
+
+      resultDiv.textContent = '取得中... (通常モード)';
+      resultDiv.className = '';
+
+      // タイムアウト設定（10秒）
+      const timeoutId = setTimeout(function() {
+        resultDiv.className = 'error';
+        resultDiv.textContent = '✗ タイムアウト: サーバーからの応答が10秒以内にありませんでした';
+      }, 10000);
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          clearTimeout(timeoutId);
+          if (!result) {
+            resultDiv.className = 'error';
+            resultDiv.textContent = '✗ エラー: サーバーから null が返されました。getMeetingInfo() でエラーが発生している可能性があります。';
+            return;
+          }
+          resultDiv.className = result.success ? 'success' : 'error';
+          resultDiv.textContent = JSON.stringify(result, null, 2);
+        })
+        .withFailureHandler(function(error) {
+          clearTimeout(timeoutId);
+          resultDiv.className = 'error';
+          resultDiv.textContent = '✗ エラー: ' + error.message;
+        })
+        .getMeetingInfo(meetingId);
+    }
+
+    function testGetMeetingInfoDebug() {
+      const meetingId = document.getElementById('testMeetingId').value.trim();
+      const resultDiv = document.getElementById('resultMeetingInfo');
+
+      if (!meetingId) {
+        alert('会議IDを入力してください');
+        return;
+      }
+
+      resultDiv.textContent = '取得中... (デバッグモード - 会議ID: ' + meetingId + ')';
+      resultDiv.className = '';
+
+      // タイムアウト設定（10秒）
+      const timeoutId = setTimeout(function() {
+        resultDiv.className = 'error';
+        resultDiv.textContent = '✗ タイムアウト: サーバーからの応答が10秒以内にありませんでした';
+      }, 10000);
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          clearTimeout(timeoutId);
+          if (!result) {
+            resultDiv.className = 'error';
+            resultDiv.textContent = '✗ エラー: サーバーから null が返されました (デバッグモードでも)';
+            return;
+          }
+          resultDiv.className = result.success ? 'success' : 'error';
+          resultDiv.textContent = 'デバッグモード結果:\n' + JSON.stringify(result, null, 2);
+        })
+        .withFailureHandler(function(error) {
+          clearTimeout(timeoutId);
+          resultDiv.className = 'error';
+          resultDiv.textContent = '✗ エラー (デバッグモード): ' + error.message;
+        })
+        .debugGetMeetingInfo(meetingId);
+    }
+
+    function testJoinMeeting() {
+      const meetingId = document.getElementById('testJoinMeetingId').value.trim();
+      const participantName = document.getElementById('testParticipantName').value.trim();
+      const resultDiv = document.getElementById('resultJoin');
+
+      if (!meetingId || !participantName) {
+        alert('会議IDと参加者名を入力してください');
+        return;
+      }
+
+      resultDiv.textContent = '参加中...';
+      resultDiv.className = '';
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          resultDiv.className = result ? (result.success ? 'success' : 'error') : 'error';
+          if (result) {
+            resultDiv.textContent = JSON.stringify(result, null, 2);
+          } else {
+            resultDiv.textContent = '✗ エラー: サーバーから応答がありません (null)';
+          }
+        })
+        .withFailureHandler(function(error) {
+          resultDiv.className = 'error';
+          resultDiv.textContent = '✗ エラー: ' + error.message;
+        })
+        .joinMeeting(meetingId, participantName);
+    }
+  </script>
+</body>
+</html>

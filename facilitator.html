@@ -1,0 +1,1627 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>すごい会議 - ファシリテーター</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body {
+      background-color: #f8f9fa;
+      padding: 20px;
+    }
+    .header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+    .phase-badge {
+      font-size: 1.2rem;
+      padding: 10px 20px;
+    }
+    .meeting-id-display {
+      background: white;
+      color: #667eea;
+      padding: 15px;
+      border-radius: 10px;
+      font-size: 2rem;
+      font-weight: bold;
+      text-align: center;
+      margin: 20px 0;
+      letter-spacing: 2px;
+    }
+    .timer-display {
+      font-size: 3rem;
+      font-weight: bold;
+      text-align: center;
+      padding: 30px;
+      background: white;
+      border-radius: 10px;
+      margin: 20px 0;
+    }
+    .timer-display.warning {
+      color: #ff6b6b;
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+    .sticky-card {
+      margin-bottom: 15px;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .sticky-card.self {
+      background-color: #fff9c4;
+      border-left: 5px solid #fbc02d;
+    }
+    .sticky-card.spirit {
+      background-color: #f8bbd0;
+      border-left: 5px solid #e91e63;
+    }
+    .presentation-view {
+      background: white;
+      padding: 40px;
+      border-radius: 10px;
+      min-height: 300px;
+      margin: 20px 0;
+    }
+    .presentation-sticky {
+      font-size: 1.5rem;
+      padding: 30px;
+      text-align: center;
+    }
+    .btn-phase {
+      font-size: 1.1rem;
+      padding: 15px;
+      margin: 5px;
+    }
+    .participant-list {
+      background: white;
+      padding: 15px;
+      border-radius: 10px;
+    }
+    .loading {
+      display: none;
+      text-align: center;
+      margin: 20px 0;
+    }
+    .current-presentation {
+      background: white;
+      padding: 40px;
+      border-radius: 10px;
+      margin: 20px 0;
+      min-height: 200px;
+    }
+    .reaction-buttons {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin: 20px 0;
+    }
+    .btn-reaction {
+      font-size: 2rem;
+      padding: 20px 40px;
+      border-radius: 15px;
+    }
+    /* リアクション吹き出しアニメーション */
+    .reaction-bubble {
+      position: absolute;
+      font-size: 3rem;
+      animation: floatUp 2s ease-out forwards;
+      pointer-events: none;
+      z-index: 1000;
+    }
+    @keyframes floatUp {
+      0% {
+        opacity: 1;
+        transform: translateY(0) scale(0.5);
+      }
+      50% {
+        opacity: 1;
+        transform: translateY(-50px) scale(1.2);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-120px) scale(1);
+      }
+    }
+    #reactionAnimationArea {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ヘッダー -->
+    <div class="header">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <h1>すごい会議 - ファシリテーター</h1>
+          <div id="currentPhase" class="mt-2">
+            <span class="badge phase-badge bg-light text-dark">待機中</span>
+          </div>
+        </div>
+        <button class="btn btn-light btn-lg" data-bs-toggle="modal" data-bs-target="#helpModal" title="ヘルプ">
+          <span style="font-size: 1.5rem;">？</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 会議作成セクション -->
+    <div id="createSection" class="card mb-3">
+      <div class="card-body">
+        <h3>新しい会議を作成</h3>
+        <div class="mb-3">
+          <label class="form-label">議題</label>
+          <input type="text" class="form-control" id="topic" placeholder="今日の議題は...">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">意思決定者</label>
+          <input type="text" class="form-control" id="decisionMaker" placeholder="意思決定者の名前">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">制限時間（分）</label>
+          <input type="number" class="form-control" id="timeLimit" value="10" min="1">
+        </div>
+        <button class="btn btn-primary btn-lg w-100" onclick="createMeeting()">会議室を作成</button>
+      </div>
+    </div>
+
+    <!-- 会議管理セクション -->
+    <div id="controlSection" style="display: none;">
+      <!-- 会議ID表示 -->
+      <div class="card mb-3">
+        <div class="card-body">
+          <h5>会議ID（参加者に共有してください）</h5>
+          <div class="meeting-id-display" id="meetingIdDisplay">-</div>
+          <div class="text-center">
+            <small class="text-muted">参加者はこのIDを使って会議に参加します</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- 会議情報 -->
+      <div class="card mb-3">
+        <div class="card-body">
+          <h5>会議情報</h5>
+          <p class="mb-1"><strong>議題:</strong> <span id="topicDisplay">-</span></p>
+          <p class="mb-1"><strong>意思決定者:</strong> <span id="decisionMakerDisplay">-</span></p>
+        </div>
+      </div>
+
+      <!-- タイマー -->
+      <div id="timerSection" style="display: none;">
+        <div class="timer-display" id="timerDisplay">10:00</div>
+        <div class="text-center mb-3">
+          <button class="btn btn-success" onclick="startTimer()">タイマー開始</button>
+          <button class="btn btn-warning" onclick="resetTimer()">リセット</button>
+        </div>
+      </div>
+
+      <!-- フェーズ切り替え -->
+      <div class="card mb-3">
+        <div class="card-body">
+          <h5>フェーズ切り替え</h5>
+          <button class="btn btn-primary btn-phase w-100" onclick="changePhase('意見入力')">意見入力フェーズ開始</button>
+          <button class="btn btn-success btn-phase w-100" onclick="changePhase('発表')">発表フェーズへ</button>
+          <button class="btn btn-info btn-phase w-100" onclick="changePhase('提案質問')">提案・質問フェーズへ</button>
+          <button class="btn btn-warning btn-phase w-100" onclick="changePhase('意思決定')">意思決定フェーズへ</button>
+        </div>
+      </div>
+
+      <!-- ファシリテーター用意見入力 -->
+      <div id="facilitatorInputSection" style="display: none;">
+        <div class="card mb-3 border-primary">
+          <div class="card-body">
+            <h5 class="text-primary">あなたの意見を入力（ファシリテーター）</h5>
+            <div class="mb-3">
+              <label class="form-label">枕詞を選択</label>
+              <div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="facilitatorPrefixType" id="facilitatorPrefixSelf" value="自分" checked>
+                  <label class="form-check-label" for="facilitatorPrefixSelf">
+                    自分がいうには
+                  </label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="facilitatorPrefixType" id="facilitatorPrefixSpirit" value="精霊">
+                  <label class="form-check-label" for="facilitatorPrefixSpirit">
+                    精霊がいうには
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">意見（1枚1意見）</label>
+              <textarea class="form-control" id="facilitatorStickyContent" rows="3" placeholder="あなたの意見を書いてください..."></textarea>
+            </div>
+            <button class="btn btn-primary btn-lg w-100" onclick="addFacilitatorSticky()">付箋を追加</button>
+          </div>
+        </div>
+
+        <!-- 自分の付箋一覧 -->
+        <div class="card mb-3 border-primary">
+          <div class="card-body">
+            <h5 class="text-primary">あなたの付箋 (<span id="facilitatorStickyCount">0</span>枚)</h5>
+            <div id="facilitatorStickyList">
+              まだ付箋がありません
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 発表モード -->
+      <div id="presentationSection" style="display: none;">
+        <!-- 現在のターン表示 -->
+        <div class="card mb-3" id="facilitatorTurnIndicator">
+          <div class="card-body text-center">
+            <h4 id="facilitatorTurnMessage">読み込み中...</h4>
+          </div>
+        </div>
+
+        <!-- パス状態表示 -->
+        <div class="card mb-3 border-info">
+          <div class="card-body">
+            <h5 class="text-info">パス状態</h5>
+            <div id="passStatusDisplay">
+              <p class="text-muted">読み込み中...</p>
+            </div>
+            <div id="allPassedAlert" class="alert alert-warning mt-3" style="display: none;">
+              <strong>⚠️ 全員がパスしました！</strong>
+              <p class="mb-0">次のフェーズに進むか、新しいラウンドを開始してください。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 自分の付箋を選択して発表 -->
+        <div class="card mb-3 border-primary">
+          <div class="card-body">
+            <h5 class="text-primary">あなたの付箋を発表</h5>
+            <p class="text-muted small">発表したい付箋を選択してください（発表しない付箋があってもOKです）</p>
+            <div id="facilitatorPresentationStickyList">
+              読み込み中...
+            </div>
+            <div class="mt-3 d-flex gap-2">
+              <button class="btn btn-success btn-lg flex-grow-1" onclick="presentFacilitatorSticky()" id="facilitatorPresentButton" disabled>
+                選択した付箋を発表する
+              </button>
+              <button class="btn btn-secondary btn-lg" onclick="passFacilitatorPresentation()" id="facilitatorPassButton" disabled>
+                パス
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 現在発表中の付箋 -->
+        <div class="card mb-3">
+          <div class="card-body">
+            <h5>現在発表中の付箋</h5>
+            <div style="position: relative;">
+              <div id="currentStickyDisplay" class="current-presentation">
+                まだ誰も発表していません
+              </div>
+              <!-- リアクション表示エリア（付箋に重ねる） -->
+              <div id="reactionAnimationArea"></div>
+            </div>
+            <div class="reaction-buttons">
+              <button class="btn btn-success btn-reaction" onclick="addFacilitatorReaction('よ')">
+                よ！
+              </button>
+              <button class="btn btn-primary btn-reaction" onclick="addFacilitatorReaction('いいね')">
+                いいね！
+              </button>
+              <button class="btn btn-warning btn-reaction" onclick="addFacilitatorReaction('ほう')">
+                ほう
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 全付箋一覧 -->
+        <div class="card mb-3">
+          <div class="card-body">
+            <h5>全ての付箋（発表済み）</h5>
+            <div id="allStickyList">
+              読み込み中...
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 参加者一覧 -->
+      <div class="card mb-3">
+        <div class="card-body">
+          <h5>参加者一覧 (<span id="participantCount">0</span>人)</h5>
+          <div id="participantList" class="participant-list">
+            読み込み中...
+          </div>
+        </div>
+      </div>
+
+      <!-- 提案・質問フェーズ -->
+      <div id="proposalSection" style="display: none;">
+        <!-- 全付箋一覧と提案・質問 -->
+        <div class="card mb-3">
+          <div class="card-body">
+            <h5>付箋と提案・質問</h5>
+            <p class="text-muted small">各付箋をクリックして提案・質問を追加できます</p>
+            <div id="stickiesWithProposals">
+              読み込み中...
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 意思決定フェーズ -->
+      <div id="decisionSection" style="display: none;">
+        <div class="card mb-3">
+          <div class="card-body">
+            <h5>意思決定</h5>
+            <div class="mb-3">
+              <label class="form-label">決定内容</label>
+              <textarea class="form-control" id="decisionContent" rows="3" placeholder="最終的な決定内容を入力..."></textarea>
+            </div>
+            <button class="btn btn-success btn-lg w-100" onclick="makeDecision()">決定を記録</button>
+            <div id="decisionDisplay" style="display: none;" class="mt-3 p-3 bg-success text-white rounded">
+              <strong>決定済み:</strong>
+              <p id="decisionText" class="mb-0"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 付箋と提案・質問一覧（意思決定フェーズでも表示） -->
+        <div class="card mb-3">
+          <div class="card-body">
+            <h5>付箋と提案・質問</h5>
+            <div id="stickiesWithProposalsDecision">
+              読み込み中...
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="loading">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">読み込み中...</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    console.log('Script tag started loading...');
+    let currentMeetingId = null;
+    let currentPhase = '待機中';
+    let timerInterval = null;
+    let remainingSeconds = 0;
+    let facilitatorName = 'ファシリテーター'; // デフォルト名
+    let selectedFacilitatorStickyId = null; // 発表用に選択した付箋
+    let currentStickyId = null; // 現在発表中の付箋ID
+    let timerStarted = false; // タイマー開始済みフラグ
+    let currentPresenter = null; // 現在の発表者
+    let isMyTurn = false; // 自分のターンかどうか
+    console.log('Variables initialized');
+
+    // 会議作成
+    function createMeeting() {
+      console.log('createMeeting called');
+      const topic = document.getElementById('topic').value;
+      const decisionMaker = document.getElementById('decisionMaker').value;
+      const timeLimit = document.getElementById('timeLimit').value;
+
+      if (!topic || !decisionMaker) {
+        alert('議題と意思決定者を入力してください');
+        return;
+      }
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function(result) {
+          hideLoading();
+          if (result.success) {
+            currentMeetingId = result.meetingId;
+            facilitatorName = decisionMaker; // 意思決定者の名前をファシリテーター名として使用
+            document.getElementById('createSection').style.display = 'none';
+            document.getElementById('controlSection').style.display = 'block';
+            document.getElementById('meetingIdDisplay').textContent = result.meetingId;
+            document.getElementById('topicDisplay').textContent = topic;
+            document.getElementById('decisionMakerDisplay').textContent = decisionMaker;
+            remainingSeconds = timeLimit * 60;
+            updateTimerDisplay();
+            startPolling();
+            // 会議室を作成しました（alertを削除してサイレント実行）
+          } else {
+            alert('エラー: ' + result.message);
+          }
+        })
+        .withFailureHandler(function(error) {
+          hideLoading();
+          alert('エラーが発生しました: ' + error.message);
+        })
+        .createMeeting(topic, decisionMaker, timeLimit);
+    }
+
+    // フェーズ変更
+    function changePhase(phase) {
+      if (!currentMeetingId) return;
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function(result) {
+          hideLoading();
+          if (result.success) {
+            currentPhase = phase;
+            updatePhaseDisplay();
+            loadData();
+
+            // フェーズに応じた表示切り替え
+            document.getElementById('timerSection').style.display = (phase === '意見入力') ? 'block' : 'none';
+            document.getElementById('facilitatorInputSection').style.display = (phase === '意見入力') ? 'block' : 'none';
+            document.getElementById('presentationSection').style.display = (phase === '発表') ? 'block' : 'none';
+            document.getElementById('proposalSection').style.display = (phase === '提案質問') ? 'block' : 'none';
+            document.getElementById('decisionSection').style.display = (phase === '意思決定') ? 'block' : 'none';
+
+            if (phase === '意見入力') {
+              loadFacilitatorStickies();
+              checkFacilitatorTimerStatus();
+            }
+
+            if (phase === '発表') {
+              loadFacilitatorPresentationStickies();
+              loadPresentingSticky();
+              loadAllPresentedStickies();
+              checkFacilitatorCurrentPresenter(); // 現在の発表者を確認
+              loadPassStatus(); // パス状態を読み込み
+            }
+
+            if (phase === '提案質問') {
+              loadStickiesWithProposals();
+            }
+
+            if (phase === '意思決定') {
+              loadStickiesWithProposals('stickiesWithProposalsDecision', false);
+            }
+          } else {
+            alert('エラー: ' + result.message);
+          }
+        })
+        .withFailureHandler(function(error) {
+          hideLoading();
+          alert('エラーが発生しました: ' + error.message);
+        })
+        .updateMeetingPhase(currentMeetingId, phase, facilitatorName);
+    }
+
+    // タイマー
+    function startTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+      }
+
+      // タイマー開始フラグをサーバーに記録
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result.success) {
+            console.log('タイマー開始フラグを設定しました');
+            timerStarted = true;
+            updateFacilitatorInputUI();
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('タイマー開始フラグの設定に失敗:', error);
+        })
+        .startTimerForMeeting(currentMeetingId);
+
+      timerInterval = setInterval(function() {
+        if (remainingSeconds > 0) {
+          remainingSeconds--;
+          updateTimerDisplay();
+        } else {
+          clearInterval(timerInterval);
+          alert('時間切れです！');
+        }
+      }, 1000);
+    }
+
+    function resetTimer() {
+      const timeLimit = document.getElementById('timeLimit').value;
+      remainingSeconds = timeLimit * 60;
+      updateTimerDisplay();
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    function updateTimerDisplay() {
+      const minutes = Math.floor(remainingSeconds / 60);
+      const seconds = remainingSeconds % 60;
+      const display = document.getElementById('timerDisplay');
+      display.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+
+      if (remainingSeconds < 60) {
+        display.classList.add('warning');
+      } else {
+        display.classList.remove('warning');
+      }
+    }
+
+    // 参加者が発表中の付箋を読み込み
+    function loadPresentingSticky() {
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (!result || !result.success) {
+            console.error('loadPresentingSticky: failed');
+            return;
+          }
+
+          if (result.presenting) {
+            const sticky = result.presenting;
+            // 付箋が変わったら表示済みリアクションIDをクリア
+            if (currentStickyId !== sticky.stickyId) {
+              displayedReactionIdsForCurrentSticky.clear();
+              console.log('Sticky changed, cleared reaction history');
+            }
+            currentStickyId = sticky.stickyId;
+            const prefixText = sticky.prefixType === '自分' ? '自分がいうには' : '精霊がいうには';
+            const bgColor = sticky.prefixType === '自分' ? '#fff9c4' : '#f8bbd0';
+
+            document.getElementById('currentStickyDisplay').innerHTML = `
+              <div style="background: ${bgColor}; padding: 30px; border-radius: 10px;">
+                <div style="font-size: 1rem; color: #666; margin-bottom: 10px;">${prefixText}</div>
+                <div style="font-size: 1.5rem; font-weight: bold;">${sticky.content}</div>
+                <div style="font-size: 1rem; color: #666; margin-top: 10px;">発表者: ${sticky.presentingParticipant}</div>
+                <div style="font-size: 0.9rem; color: #999;">（作成者: ${sticky.participantName}）</div>
+              </div>
+            `;
+          } else {
+            document.getElementById('currentStickyDisplay').innerHTML = 'まだ誰も発表していません';
+            currentStickyId = null;
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('loadPresentingSticky error:', error);
+        })
+        .getPresentingSticky(currentMeetingId);
+    }
+
+    // ファシリテーター用: 発表フェーズ関連
+    function loadFacilitatorPresentationStickies() {
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (!result || !result.success) {
+            console.error('loadFacilitatorPresentationStickies: failed');
+            return;
+          }
+
+          const myStickies = result.stickies.filter(s => s.participantName === facilitatorName);
+          const list = document.getElementById('facilitatorPresentationStickyList');
+
+          if (myStickies.length === 0) {
+            list.innerHTML = '<p class="text-muted">あなたの付箋がまだありません</p>';
+          } else {
+            list.innerHTML = myStickies.map(s => {
+              const cardClass = s.prefixType === '自分' ? 'self' : 'spirit';
+              const prefixText = s.prefixType === '自分' ? '自分がいうには' : '精霊がいうには';
+              const isPresented = s.presented === 'yes';
+              const disabledAttr = isPresented ? 'disabled' : '';
+              const opacityStyle = isPresented ? 'opacity: 0.5;' : '';
+              const presentedLabel = isPresented ? '<span class="badge bg-success ms-2">発表済み</span>' : '';
+
+              return `
+                <div class="sticky-card ${cardClass} my-sticky mb-2" style="${opacityStyle}">
+                  <div class="form-check">
+                    <input class="form-check-input" type="radio" name="facilitatorPresentSticky" value="${s.stickyId}"
+                           id="fsticky_${s.stickyId}" onchange="selectFacilitatorStickyForPresentation('${s.stickyId}')" ${disabledAttr}>
+                    <label class="form-check-label w-100" for="fsticky_${s.stickyId}">
+                      <small class="text-muted">${prefixText}${presentedLabel}</small>
+                      <div class="mt-1"><strong>${s.content}</strong></div>
+                    </label>
+                  </div>
+                </div>
+              `;
+            }).join('');
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('loadFacilitatorPresentationStickies error:', error);
+        })
+        .getStickies(currentMeetingId);
+    }
+
+    function selectFacilitatorStickyForPresentation(stickyId) {
+      // ターン外でも選択は可能にする（事前準備のため）
+      selectedFacilitatorStickyId = stickyId;
+
+      // 発表ボタンを有効化（自分のターンの時のみ）
+      if (isMyTurn) {
+        document.getElementById('facilitatorPresentButton').disabled = false;
+      }
+    }
+
+    function presentFacilitatorSticky() {
+      if (!selectedFacilitatorStickyId) {
+        alert('付箋を選択してください');
+        return;
+      }
+
+      if (!isMyTurn) {
+        alert('あなたのターンではありません');
+        return;
+      }
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function(result) {
+          hideLoading();
+          if (result.success) {
+            // ラウンド完了の通知は削除（サイレント実行）
+            // 付箋を発表しました（alertを削除してサイレント実行）
+            selectedFacilitatorStickyId = null;
+            loadPresentingSticky();
+            loadFacilitatorPresentationStickies();
+            loadAllPresentedStickies();
+            checkFacilitatorCurrentPresenter();
+            loadPassStatus(); // パス状態を更新
+          } else {
+            alert('エラー: ' + result.message);
+          }
+        })
+        .withFailureHandler(function(error) {
+          hideLoading();
+          alert('エラーが発生しました: ' + error.message);
+        })
+        .presentStickyAndMoveNext(currentMeetingId, selectedFacilitatorStickyId, facilitatorName, facilitatorName);
+    }
+
+    function passFacilitatorPresentation() {
+      if (!isMyTurn) {
+        alert('あなたのターンではありません');
+        return;
+      }
+
+      // パス確認のconfirmを削除してすぐに実行
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function(result) {
+          hideLoading();
+          if (result.success) {
+            // ラウンド完了の通知は削除（サイレント実行）
+            // パスしました（alertを削除してサイレント実行）
+            checkFacilitatorCurrentPresenter();
+            loadPassStatus(); // パス状態を更新
+          } else {
+            alert('エラー: ' + result.message);
+          }
+        })
+        .withFailureHandler(function(error) {
+          hideLoading();
+          alert('エラーが発生しました: ' + error.message);
+        })
+        .passPresentation(currentMeetingId, facilitatorName);
+    }
+
+    function addFacilitatorReaction(reactionType) {
+      if (!currentStickyId) {
+        alert('発表中の付箋がありません');
+        return;
+      }
+
+      // 吹き出しアニメーションを表示（ローカルフィードバック）
+      showReactionBubble(reactionType);
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result.success && result.reactionId) {
+            // 自分が押したリアクションIDを記録して、サーバーから再取得時に重複表示しない
+            displayedReactionIdsForCurrentSticky.add(result.reactionId);
+            console.log('Added own reaction:', result.reactionId);
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('addFacilitatorReaction error:', error);
+        })
+        .addReaction(currentStickyId, facilitatorName, reactionType);
+    }
+
+    // リアクション吹き出しアニメーション表示
+    function showReactionBubble(reactionType) {
+      const area = document.getElementById('reactionAnimationArea');
+      if (!area) return;
+
+      // 吹き出し要素を作成
+      const bubble = document.createElement('div');
+      bubble.className = 'reaction-bubble';
+
+      // リアクションに応じた絵文字を設定
+      const emojiMap = {
+        'よ': '💚',
+        'いいね': '👍',
+        'ほう': '😮'
+      };
+      bubble.textContent = emojiMap[reactionType] || reactionType;
+
+      // ランダムな横位置に配置
+      const randomLeft = Math.random() * 80 + 10; // 10% ~ 90%
+      bubble.style.left = randomLeft + '%';
+      bubble.style.bottom = '0px';
+
+      area.appendChild(bubble);
+
+      // アニメーション終了後に要素を削除
+      setTimeout(() => {
+        if (bubble.parentNode) {
+          bubble.parentNode.removeChild(bubble);
+        }
+      }, 2000);
+    }
+
+    // 表示済みリアクションIDを記録（現在の付箋に対してのみ）
+    let displayedReactionIdsForCurrentSticky = new Set();
+
+    // 最近のリアクションを取得して表示
+    function loadRecentReactionsAndShow() {
+      if (!currentStickyId) return;
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result.success && result.reactions) {
+            console.log('Received reactions:', result.reactions.length);
+
+            result.reactions.forEach((reaction, index) => {
+              // まだ表示していないリアクションのみ表示
+              if (!displayedReactionIdsForCurrentSticky.has(reaction.reactionId)) {
+                // ランダムな遅延を追加（0〜1500ms）
+                const randomDelay = Math.random() * 1500;
+                setTimeout(() => {
+                  console.log('Showing new reaction:', reaction.reactionId, reaction.reactionType);
+                  showReactionBubble(reaction.reactionType);
+                }, randomDelay);
+                displayedReactionIdsForCurrentSticky.add(reaction.reactionId);
+              } else {
+                console.log('Already displayed:', reaction.reactionId);
+              }
+            });
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('loadRecentReactionsAndShow error:', error);
+        })
+        .getRecentReactions(currentStickyId, 10);
+    }
+
+    function loadAllPresentedStickies() {
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result.success) {
+            const list = document.getElementById('allStickyList');
+            const stickiesToShow = result.stickies;
+
+            if (stickiesToShow.length === 0) {
+              list.innerHTML = '<p class="text-muted">まだ発表済みの付箋がありません</p>';
+            } else {
+              list.innerHTML = stickiesToShow.map(s => {
+                const cardClass = s.prefixType === '自分' ? 'self' : 'spirit';
+                const prefixText = s.prefixType === '自分' ? '自分がいうには' : '精霊がいうには';
+                const isMine = s.participantName === facilitatorName;
+                return `
+                  <div class="sticky-card ${cardClass} ${isMine ? 'my-sticky' : ''}">
+                    <small class="text-muted">${prefixText}</small>
+                    <div class="mt-1"><strong>${s.content}</strong></div>
+                    <small class="text-muted">by ${s.participantName}</small>
+                  </div>
+                `;
+              }).join('');
+            }
+          }
+        })
+        .getPresentedStickies(currentMeetingId);
+    }
+
+    // 開いているフォームの状態を保持
+    let openProposalForms = new Set();
+    let openReplyForms = new Set();
+    let isTyping = false; // ユーザーが入力中かどうか
+    let submittingProposals = new Set(); // 送信中の提案・質問ID
+    let submittingReplies = new Set(); // 送信中の回答ID
+
+    // 入力中のテキストを保存する関数
+    function saveFormInputs() {
+      const inputs = {};
+
+      // 提案・質問フォームの入力を保存
+      document.querySelectorAll('[id^="proposalContent_"]').forEach(textarea => {
+        if (textarea.value) {
+          inputs[textarea.id] = {
+            value: textarea.value,
+            type: document.querySelector(`input[name="proposalType_${textarea.id.replace('proposalContent_', '')}"]:checked`)?.value
+          };
+        }
+      });
+
+      // 回答フォームの入力を保存
+      document.querySelectorAll('[id^="replyContent_"]').forEach(textarea => {
+        if (textarea.value) {
+          inputs[textarea.id] = { value: textarea.value };
+        }
+      });
+
+      return inputs;
+    }
+
+    // 入力中のテキストを復元する関数
+    function restoreFormInputs(inputs) {
+      setTimeout(() => {
+        Object.keys(inputs).forEach(id => {
+          const element = document.getElementById(id);
+          if (element) {
+            element.value = inputs[id].value;
+
+            // ラジオボタンの選択も復元
+            if (inputs[id].type && id.startsWith('proposalContent_')) {
+              const stickyId = id.replace('proposalContent_', '');
+              const radio = document.querySelector(`input[name="proposalType_${stickyId}"][value="${inputs[id].type}"]`);
+              if (radio) radio.checked = true;
+            }
+          }
+        });
+      }, 0);
+    }
+
+    // 付箋と提案・質問を統合表示
+    function loadStickiesWithProposals(containerId = 'stickiesWithProposals', allowInput = true, forceUpdate = false) {
+      // 強制更新でない場合のみスキップチェックを実行
+      if (!forceUpdate) {
+        // 入力中の場合は更新をスキップ（入力可能な場合のみ）
+        if (allowInput && isTyping) {
+          return;
+        }
+
+        // フォームが開いている場合は更新をスキップ
+        if (allowInput && (openProposalForms.size > 0 || openReplyForms.size > 0)) {
+          console.log('フォームが開いているためDOM更新をスキップ');
+          return;
+        }
+      }
+
+      // 入力中のテキストを保存
+      const savedInputs = allowInput ? saveFormInputs() : null;
+      // 付箋と提案・質問を並行で取得
+      Promise.all([
+        new Promise((resolve) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(() => resolve({success: false, stickies: []}))
+            .getPresentedStickies(currentMeetingId);
+        }),
+        new Promise((resolve) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(() => resolve({success: false, proposals: []}))
+            .getProposals(currentMeetingId);
+        })
+      ]).then(([stickiesResult, proposalsResult]) => {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        const stickies = stickiesResult.success ? stickiesResult.stickies : [];
+        const proposals = proposalsResult.success ? proposalsResult.proposals : [];
+
+        if (stickies.length === 0) {
+          container.innerHTML = '<p class="text-muted">まだ発表済みの付箋がありません</p>';
+          return;
+        }
+
+        // 提案・質問を付箋IDとproposalIdでグループ化
+        const proposalsByStickyId = {};
+        const proposalsByParentId = {};
+
+        proposals.forEach(p => {
+          if (p.stickyId) {
+            if (!proposalsByStickyId[p.stickyId]) proposalsByStickyId[p.stickyId] = [];
+            proposalsByStickyId[p.stickyId].push(p);
+          }
+          if (p.parentProposalId) {
+            if (!proposalsByParentId[p.parentProposalId]) proposalsByParentId[p.parentProposalId] = [];
+            proposalsByParentId[p.parentProposalId].push(p);
+          }
+        });
+
+        // 各付箋を表示
+        container.innerHTML = stickies.map(s => {
+          const cardClass = s.prefixType === '自分' ? 'self' : 'spirit';
+          const prefixText = s.prefixType === '自分' ? '自分がいうには' : '精霊がいうには';
+          const stickyProposals = proposalsByStickyId[s.stickyId] || [];
+
+          // スレッド形式で提案・質問と回答を表示
+          const proposalsHtml = stickyProposals.filter(p => !p.parentProposalId).map(p => {
+            const replies = proposalsByParentId[p.proposalId] || [];
+            const repliesHtml = replies.map(r => `
+              <div class="ms-4 mt-2 p-2 border-start border-3" style="border-color: #dee2e6 !important;">
+                <span class="badge bg-secondary">回答</span>
+                <strong class="ms-2">${r.content}</strong>
+                <small class="text-muted d-block mt-1">by ${r.participantName}</small>
+              </div>
+            `).join('');
+
+            const replyFormDisplay = openReplyForms.has(p.proposalId) ? 'block' : 'none';
+
+            // 回答フォームHTML（入力可能な場合のみ）
+            const replyFormHtml = allowInput ? `
+                <!-- 回答フォーム -->
+                <div id="replyForm_${p.proposalId}" class="mt-2" style="display: ${replyFormDisplay};" onclick="event.stopPropagation();">
+                  <textarea class="form-control form-control-sm" id="replyContent_${p.proposalId}" rows="2" placeholder="回答を入力..."></textarea>
+                  <div class="mt-1">
+                    <button class="btn btn-sm btn-primary" onclick="submitReply('${p.proposalId}', '${s.stickyId}')">送信</button>
+                    <button class="btn btn-sm btn-secondary" onclick="toggleReplyForm('${p.proposalId}')">キャンセル</button>
+                  </div>
+                </div>
+
+                <button class="btn btn-sm btn-outline-secondary mt-2" onclick="toggleReplyForm('${p.proposalId}')" id="replyBtn_${p.proposalId}" style="display: ${replyFormDisplay === 'block' ? 'none' : 'inline-block'};">回答する</button>
+            ` : '';
+
+            return `
+              <div class="mt-2 p-2 bg-light rounded">
+                <span class="badge ${p.type === '提案' ? 'bg-success' : 'bg-info'}">${p.type}</span>
+                <strong class="ms-2">${p.content}</strong>
+                <small class="text-muted d-block mt-1">by ${p.participantName}</small>
+                ${repliesHtml}
+
+                ${replyFormHtml}
+              </div>
+            `;
+          }).join('');
+
+          const formDisplay = openProposalForms.has(s.stickyId) ? 'block' : 'none';
+
+          // 入力フォームを表示するかどうか（意思決定フェーズでは非表示）
+          const inputFormHtml = allowInput ? `
+              <!-- 提案・質問フォーム -->
+              <div id="proposalForm_${s.stickyId}" class="mt-3" style="display: ${formDisplay};" onclick="event.stopPropagation();">
+                <hr>
+                <div class="mb-2">
+                  <label class="form-label small">種別</label>
+                  <div>
+                    <div class="form-check form-check-inline">
+                      <input class="form-check-input" type="radio" name="proposalType_${s.stickyId}" value="提案" checked>
+                      <label class="form-check-label">提案</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                      <input class="form-check-input" type="radio" name="proposalType_${s.stickyId}" value="質問">
+                      <label class="form-check-label">質問</label>
+                    </div>
+                  </div>
+                </div>
+                <textarea class="form-control form-control-sm" id="proposalContent_${s.stickyId}" rows="2" placeholder="提案または質問を入力..."></textarea>
+                <button class="btn btn-sm btn-primary mt-2" onclick="submitProposal('${s.stickyId}')">送信</button>
+                <button class="btn btn-sm btn-secondary mt-2" onclick="toggleProposalForm('${s.stickyId}')">キャンセル</button>
+              </div>
+          ` : '';
+
+          return `
+            <div class="sticky-card ${cardClass} mb-3">
+              <div ${allowInput ? 'style="cursor: pointer;" onclick="toggleProposalForm(\'' + s.stickyId + '\')"' : ''}>
+                <small class="text-muted">${prefixText}</small>
+                <div class="mt-1"><strong>${s.content}</strong></div>
+                <small class="text-muted">by ${s.participantName}</small>
+              </div>
+
+              ${inputFormHtml}
+
+              <!-- 既存の提案・質問 -->
+              ${proposalsHtml}
+            </div>
+          `;
+        }).join('');
+
+        // 入力中のテキストを復元（入力可能な場合のみ）
+        if (allowInput) {
+          restoreFormInputs(savedInputs);
+
+          // 入力フィールドにフォーカス/ブラーイベントを追加
+          attachInputEventListeners();
+        }
+      });
+    }
+
+    // 入力フィールドにイベントリスナーを追加
+    function attachInputEventListeners() {
+      // すべてのテキストエリアにイベントを追加
+      document.querySelectorAll('[id^="proposalContent_"], [id^="replyContent_"]').forEach(textarea => {
+        textarea.addEventListener('focus', function() {
+          isTyping = true;
+        });
+        textarea.addEventListener('blur', function() {
+          isTyping = false;
+        });
+      });
+    }
+
+    // 提案・質問フォームの表示切り替え
+    function toggleProposalForm(stickyId) {
+      if (openProposalForms.has(stickyId)) {
+        openProposalForms.delete(stickyId);
+      } else {
+        openProposalForms.add(stickyId);
+      }
+      // フォームの開閉時は強制的にDOM更新を実行
+      loadStickiesWithProposals('stickiesWithProposals', true, true);
+    }
+
+    // 回答フォームの表示切り替え
+    function toggleReplyForm(proposalId) {
+      if (openReplyForms.has(proposalId)) {
+        openReplyForms.delete(proposalId);
+      } else {
+        openReplyForms.add(proposalId);
+      }
+      // フォームの開閉時は強制的にDOM更新を実行
+      loadStickiesWithProposals('stickiesWithProposals', true, true);
+    }
+
+    // 提案・質問を送信
+    function submitProposal(stickyId) {
+      // 既に送信中の場合は処理しない
+      if (submittingProposals.has(stickyId)) {
+        console.log('送信中のため処理をスキップ:', stickyId);
+        return;
+      }
+
+      const content = document.getElementById(`proposalContent_${stickyId}`).value.trim();
+      const type = document.querySelector(`input[name="proposalType_${stickyId}"]:checked`).value;
+
+      if (!content) {
+        alert('内容を入力してください');
+        return;
+      }
+
+      // 送信中フラグを立てる
+      submittingProposals.add(stickyId);
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function(result) {
+          hideLoading();
+          submittingProposals.delete(stickyId); // 送信完了
+          if (result.success) {
+            openProposalForms.delete(stickyId);
+            loadStickiesWithProposals();
+            // 提案・質問を送信しました（alertを削除してサイレント実行）
+          } else {
+            alert('エラー: ' + result.message);
+          }
+        })
+        .withFailureHandler(function(error) {
+          hideLoading();
+          submittingProposals.delete(stickyId); // 送信失敗
+          alert('エラーが発生しました: ' + error.message);
+        })
+        .addProposal(currentMeetingId, facilitatorName, type, content, stickyId, null);
+    }
+
+    // 回答を送信
+    function submitReply(proposalId, stickyId) {
+      // 既に送信中の場合は処理しない
+      if (submittingReplies.has(proposalId)) {
+        console.log('送信中のため処理をスキップ:', proposalId);
+        return;
+      }
+
+      const content = document.getElementById(`replyContent_${proposalId}`).value.trim();
+
+      if (!content) {
+        alert('回答を入力してください');
+        return;
+      }
+
+      // 送信中フラグを立てる
+      submittingReplies.add(proposalId);
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function(result) {
+          hideLoading();
+          submittingReplies.delete(proposalId); // 送信完了
+          if (result.success) {
+            openReplyForms.delete(proposalId);
+            loadStickiesWithProposals();
+            // 回答を送信しました（alertを削除してサイレント実行）
+          } else {
+            alert('エラー: ' + result.message);
+          }
+        })
+        .withFailureHandler(function(error) {
+          hideLoading();
+          submittingReplies.delete(proposalId); // 送信失敗
+          alert('エラーが発生しました: ' + error.message);
+        })
+        .addProposal(currentMeetingId, facilitatorName, '回答', content, stickyId, proposalId);
+    }
+
+    // 意思決定フェーズ用の提案・質問一覧
+    function loadProposalsForDecision() {
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result.success) {
+            const proposalListDecision = document.getElementById('proposalListDecision');
+            if (!proposalListDecision) return;
+
+            let html = '';
+            if (result.proposals.length === 0) {
+              html = '<p class="text-muted">まだ提案・質問はありません</p>';
+            } else {
+              html = result.proposals.map(p => `
+                <div class="card mb-2">
+                  <div class="card-body">
+                    <span class="badge ${p.type === '提案' ? 'bg-success' : (p.type === '質問' ? 'bg-info' : 'bg-secondary')}">${p.type}</span>
+                    <strong class="ms-2">${p.content}</strong>
+                    <small class="text-muted d-block mt-1">by ${p.participantName}</small>
+                  </div>
+                </div>
+              `).join('');
+            }
+
+            proposalListDecision.innerHTML = html;
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('loadProposalsForDecision error:', error);
+        })
+        .getProposals(currentMeetingId);
+    }
+
+    // 意思決定
+    function makeDecision() {
+      const content = document.getElementById('decisionContent').value;
+      const decisionMaker = document.getElementById('decisionMakerDisplay').textContent;
+
+      if (!content) {
+        alert('決定内容を入力してください');
+        return;
+      }
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function(result) {
+          hideLoading();
+          if (result.success) {
+            document.getElementById('decisionDisplay').style.display = 'block';
+            document.getElementById('decisionText').textContent = content;
+            document.getElementById('decisionContent').disabled = true;
+            // 意思決定を記録しました（alertを削除してサイレント実行）
+          } else {
+            alert('エラー: ' + result.message);
+          }
+        })
+        .withFailureHandler(function(error) {
+          hideLoading();
+          alert('エラーが発生しました: ' + error.message);
+        })
+        .addDecision(currentMeetingId, decisionMaker, content);
+    }
+
+    // 現在の発表者を確認してUIを更新
+    function checkFacilitatorCurrentPresenter() {
+      if (currentPhase !== '発表') return;
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result.success) {
+            currentPresenter = result.currentPresenter;
+            isMyTurn = (currentPresenter === facilitatorName);
+
+            // ターン表示を更新
+            const turnMessage = document.getElementById('facilitatorTurnMessage');
+            const turnIndicator = document.getElementById('facilitatorTurnIndicator');
+            const presentButton = document.getElementById('facilitatorPresentButton');
+            const passButton = document.getElementById('facilitatorPassButton');
+
+            if (isMyTurn) {
+              turnMessage.innerHTML = '<span style="color: #28a745; font-weight: bold;">🎯 あなたのターンです！</span>';
+              turnIndicator.classList.remove('border-warning');
+              turnIndicator.classList.add('border-success');
+              passButton.disabled = false;
+              // 付箋が選択されていれば発表ボタンも有効化
+              if (selectedFacilitatorStickyId) {
+                presentButton.disabled = false;
+              }
+            } else {
+              turnMessage.innerHTML = `⏳ <strong>${currentPresenter}</strong> さんのターンです`;
+              turnIndicator.classList.remove('border-success');
+              turnIndicator.classList.add('border-warning');
+              presentButton.disabled = true;
+              passButton.disabled = true;
+            }
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('checkFacilitatorCurrentPresenter error:', error);
+        })
+        .getCurrentPresenter(currentMeetingId, facilitatorName);
+    }
+
+    // パス状態を読み込んで表示
+    function loadPassStatus() {
+      if (currentPhase !== '発表') return;
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (!result || !result.success) {
+            console.error('loadPassStatus: failed');
+            return;
+          }
+
+          const passStatusDisplay = document.getElementById('passStatusDisplay');
+          const allPassedAlert = document.getElementById('allPassedAlert');
+
+          // パス状態を表示
+          const passedSet = new Set(result.passedParticipants);
+          const statusHtml = result.allParticipants.map(p => {
+            const hasPassed = passedSet.has(p);
+            const icon = hasPassed ? '✅' : '⬜';
+            const style = hasPassed ? 'color: #28a745; font-weight: bold;' : 'color: #999;';
+            return `<div style="${style}">${icon} ${p}</div>`;
+          }).join('');
+
+          passStatusDisplay.innerHTML = `
+            <div class="mb-2">
+              <strong>ラウンド ${result.currentRound}</strong> -
+              パス済み: <span class="badge bg-info">${result.passedCount} / ${result.totalParticipants}</span>
+            </div>
+            <div>${statusHtml}</div>
+          `;
+
+          // 全員パスした場合の警告表示
+          if (result.allPassed) {
+            allPassedAlert.style.display = 'block';
+          } else {
+            allPassedAlert.style.display = 'none';
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('loadPassStatus error:', error);
+        })
+        .getPassStatus(currentMeetingId, facilitatorName);
+    }
+
+    // データ読み込み
+    function loadData() {
+      if (!currentMeetingId) return;
+
+      // 参加者読み込み
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result.success) {
+            const list = document.getElementById('participantList');
+            document.getElementById('participantCount').textContent = result.participants.length;
+            if (result.participants.length === 0) {
+              list.innerHTML = '<p class="text-muted">まだ参加者がいません</p>';
+            } else {
+              list.innerHTML = result.participants.map(p =>
+                `<span class="badge bg-primary me-2 mb-2">${p.participantName}</span>`
+              ).join('');
+            }
+          }
+        })
+        .getParticipants(currentMeetingId);
+    }
+
+    // フェーズ表示更新
+    function updatePhaseDisplay() {
+      const badgeColors = {
+        '待機中': 'bg-secondary',
+        '意見入力': 'bg-primary',
+        '発表': 'bg-success',
+        '提案質問': 'bg-info',
+        '意思決定': 'bg-warning',
+        '完了': 'bg-dark'
+      };
+      const color = badgeColors[currentPhase] || 'bg-secondary';
+      document.getElementById('currentPhase').innerHTML = `
+        <span class="badge phase-badge ${color}">${currentPhase}</span>
+      `;
+    }
+
+    // ポーリング
+    function startPolling() {
+      setInterval(function() {
+        loadData();
+        // 発表フェーズの場合は発表中の付箋と全付箋も更新
+        if (currentPhase === '発表') {
+          loadPresentingSticky();
+          loadAllPresentedStickies();
+          checkFacilitatorCurrentPresenter(); // 発表者の変更を監視
+          loadPassStatus(); // パス状態を監視
+          if (currentStickyId) {
+            loadRecentReactionsAndShow(); // 最近のリアクションを取得して表示
+          }
+        }
+        // 提案・質問フェーズの場合
+        if (currentPhase === '提案質問') {
+          loadStickiesWithProposals();
+        }
+        // 意思決定フェーズの場合
+        if (currentPhase === '意思決定') {
+          loadStickiesWithProposals('stickiesWithProposalsDecision', false);
+        }
+      }, 5000);
+    }
+
+    // ローディング表示
+    function showLoading() {
+      document.querySelector('.loading').style.display = 'block';
+    }
+
+    function hideLoading() {
+      document.querySelector('.loading').style.display = 'none';
+    }
+
+    // 初期化時にスプレッドシート初期化
+    // ファシリテーター用付箋追加
+    function addFacilitatorSticky() {
+      const content = document.getElementById('facilitatorStickyContent').value.trim();
+      const prefixType = document.querySelector('input[name="facilitatorPrefixType"]:checked').value;
+
+      if (!content) {
+        alert('意見を入力してください');
+        return;
+      }
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function(result) {
+          hideLoading();
+          if (!result) {
+            alert('エラー: サーバーからの応答がありません');
+            return;
+          }
+          if (result.success) {
+            document.getElementById('facilitatorStickyContent').value = '';
+            loadFacilitatorStickies();
+            // 付箋を追加しました（alertを削除してサイレント実行）
+          } else {
+            alert('エラー: ' + result.message);
+          }
+        })
+        .withFailureHandler(function(error) {
+          hideLoading();
+          alert('エラーが発生しました: ' + error.message);
+        })
+        .addSticky(currentMeetingId, facilitatorName, content, prefixType);
+    }
+
+    // ファシリテーターの付箋を読み込み
+    function loadFacilitatorStickies() {
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (!result) {
+            console.error('loadFacilitatorStickies: result is null');
+            return;
+          }
+          if (result.success) {
+            const myStickies = result.stickies.filter(s => s.participantName === facilitatorName);
+            const list = document.getElementById('facilitatorStickyList');
+            document.getElementById('facilitatorStickyCount').textContent = myStickies.length;
+
+            if (myStickies.length === 0) {
+              list.innerHTML = '<p class="text-muted">まだ付箋がありません</p>';
+            } else {
+              list.innerHTML = myStickies.map(s => {
+                const cardClass = s.prefixType === '自分' ? 'self' : 'spirit';
+                const prefixText = s.prefixType === '自分' ? '自分がいうには' : '精霊がいうには';
+                return `
+                  <div class="sticky-card ${cardClass}">
+                    <small class="text-muted">${prefixText}</small>
+                    <div class="mt-1"><strong>${s.content}</strong></div>
+                  </div>
+                `;
+              }).join('');
+            }
+          } else {
+            console.error('loadFacilitatorStickies failed:', result.message);
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('loadFacilitatorStickies error:', error);
+        })
+        .getStickies(currentMeetingId);
+    }
+
+    // タイマー状態をチェック（ファシリテーター用）
+    function checkFacilitatorTimerStatus() {
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result.success) {
+            timerStarted = result.timerStarted;
+            updateFacilitatorInputUI();
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('checkFacilitatorTimerStatus error:', error);
+        })
+        .getTimerStatus(currentMeetingId);
+    }
+
+    // ファシリテーター入力UIの有効/無効を切り替え
+    function updateFacilitatorInputUI() {
+      const stickyContent = document.getElementById('facilitatorStickyContent');
+      const prefixSelf = document.getElementById('facilitatorPrefixSelf');
+      const prefixSpirit = document.getElementById('facilitatorPrefixSpirit');
+      const addButton = document.querySelector('#facilitatorInputSection button.btn-primary');
+
+      if (timerStarted) {
+        // タイマー開始済み: 入力可能
+        if (stickyContent) {
+          stickyContent.disabled = false;
+          stickyContent.placeholder = 'あなたの意見を書いてください...';
+        }
+        if (prefixSelf) prefixSelf.disabled = false;
+        if (prefixSpirit) prefixSpirit.disabled = false;
+        if (addButton) {
+          addButton.disabled = false;
+          addButton.textContent = '付箋を追加';
+        }
+      } else {
+        // タイマー未開始: 入力不可
+        if (stickyContent) {
+          stickyContent.disabled = true;
+          stickyContent.placeholder = 'タイマーを開始してください...';
+        }
+        if (prefixSelf) prefixSelf.disabled = true;
+        if (prefixSpirit) prefixSpirit.disabled = true;
+        if (addButton) {
+          addButton.disabled = true;
+          addButton.textContent = 'タイマー開始待ち...';
+        }
+      }
+    }
+
+    window.onload = function() {
+      console.log('Facilitator page loaded');
+      google.script.run
+        .withSuccessHandler(function(result) {
+          console.log('Sheets initialized:', result);
+        })
+        .withFailureHandler(function(error) {
+          console.error('Initialization error:', error);
+          alert('初期化エラー: ' + error.message);
+        })
+        .initializeSheets();
+    };
+  </script>
+
+  <!-- ヘルプモーダル -->
+  <div class="modal fade" id="helpModal" tabindex="-1" aria-labelledby="helpModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header bg-success text-white">
+          <h5 class="modal-title" id="helpModalLabel">📖 すごい会議 - 使い方ガイド（ファシリテーター）</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <h5>🎯 ファシリテーターの役割</h5>
+          <p>会議全体の進行を管理し、各フェーズを適切なタイミングで切り替えることが主な役割です。参加者と同様に付箋の投稿や提案・質問もできます。</p>
+
+          <hr>
+
+          <h5>📝 会議の進め方</h5>
+          <ol>
+            <li><strong>会議を作成</strong> - 議題、意思決定者、制限時間を設定</li>
+            <li><strong>会議IDを共有</strong> - 参加者に8桁の会議IDを伝える</li>
+            <li><strong>フェーズを切り替え</strong> - 適切なタイミングで次のフェーズへ進める</li>
+            <li><strong>発表を管理</strong> - 発表フェーズでは順番に付箋を発表させる</li>
+            <li><strong>意思決定をサポート</strong> - 最終的な決定を記録</li>
+          </ol>
+
+          <hr>
+
+          <h5>⏱️ タイマー機能</h5>
+          <ul>
+            <li>意見入力フェーズで「タイマー開始」ボタンを押すと、設定した制限時間がカウントダウンされます</li>
+            <li>時間切れになると自動で通知されます</li>
+            <li>タイマーは目安です。必要に応じて延長できます</li>
+          </ul>
+
+          <hr>
+
+          <h5>🎤 発表フェーズの進行</h5>
+          <ul>
+            <li><strong>ターン管理</strong> - 参加者が順番に発表します。自分のターンでない参加者は発表できません</li>
+            <li><strong>パス状態</strong> - 全員がパスしたかどうかを確認できます</li>
+            <li><strong>ラウンド完了</strong> - 全員が1巡すると通知が表示されます</li>
+            <li><strong>付箋選択</strong> - 自分のターンでは、自分の未発表の付箋から選択して発表します</li>
+          </ul>
+          <p><small class="text-muted">※ ファシリテーターも参加者と同じルールで発表に参加します</small></p>
+
+          <hr>
+
+          <h5>💡 フェーズ切り替えのタイミング</h5>
+          <ul>
+            <li><strong>意見入力 → 発表</strong> - 全員が十分な数の付箋を作成したら</li>
+            <li><strong>発表 → 提案質問</strong> - 全員の付箋が発表されたら（パス含む）</li>
+            <li><strong>提案質問 → 意思決定</strong> - 十分な議論が行われたら</li>
+            <li><strong>意思決定 → 完了</strong> - 決定が記録されたら</li>
+          </ul>
+
+          <hr>
+
+          <h5>👍 リアクション機能</h5>
+          <p>ファシリテーターも発表フェーズで付箋にリアクションできます：</p>
+          <ul>
+            <li><strong>よ！</strong> - 共感や賛同</li>
+            <li><strong>いいね！</strong> - 評価</li>
+            <li><strong>ほう</strong> - 驚きや発見</li>
+          </ul>
+
+          <hr>
+
+          <h5>💬 提案・質問フェーズ</h5>
+          <ul>
+            <li>発表済みの付箋をクリックして、提案または質問を入力できます</li>
+            <li>参加者の提案・質問に対して回答できます</li>
+            <li>議論を深めるためのファシリテーションを行います</li>
+          </ul>
+
+          <hr>
+
+          <h5>📊 意思決定フェーズ</h5>
+          <ul>
+            <li>全ての付箋と提案・質問を閲覧できます（読み取り専用）</li>
+            <li>意思決定者が最終決定を入力して記録します</li>
+            <li>決定が記録されると、自動的に会議サマリーが生成されます</li>
+          </ul>
+
+          <hr>
+
+          <h5>📄 会議サマリー</h5>
+          <p>意思決定が記録されると、以下の情報を含むサマリーシートが自動生成されます：</p>
+          <ul>
+            <li>会議情報（ID、議題、意思決定者、日時）</li>
+            <li>参加者リスト</li>
+            <li>発表済みの付箋（発表されなかった付箋は含まれません）</li>
+            <li>提案・質問・回答</li>
+            <li>最終決定</li>
+          </ul>
+          <p><small class="text-muted">※ サマリーはスプレッドシートの新しいシートとして作成されます</small></p>
+
+          <hr>
+
+          <h5>⚠️ 注意事項</h5>
+          <ul>
+            <li>フェーズの切り替えは慎重に行ってください（戻ることはできません）</li>
+            <li>参加者の進捗を確認しながら進めましょう</li>
+            <li>発表フェーズは全員が1巡するまで続けることを推奨します</li>
+            <li>意思決定フェーズに進む前に、十分な議論時間を確保してください</li>
+          </ul>
+
+          <hr>
+
+          <h5>🔧 トラブルシューティング</h5>
+          <ul>
+            <li><strong>参加者が会議に入れない</strong> → 会議IDを正しく伝えているか確認してください</li>
+            <li><strong>付箋が表示されない</strong> → ブラウザを再読み込み（F5）してください</li>
+            <li><strong>フェーズが切り替わらない</strong> → ページを再読み込みしてから再度試してください</li>
+            <li><strong>タイマーが動かない</strong> → 「タイマー開始」ボタンを押したか確認してください</li>
+          </ul>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-success" data-bs-dismiss="modal">閉じる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
